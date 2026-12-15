@@ -743,33 +743,46 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
 
     String getLogText() {
         RecordStore rs = null;
+        String result = "Belum ada log.";
         try {
             rs = RecordStore.openRecordStore("ShinigamiLog", true);
-            if (rs.getNumRecords() > 0) return new String(rs.getRecord(1), "UTF-8");
-        } catch (Throwable e) {
-            return "Tidak dapat membaca log: " + e.toString();
-        } finally {
-            if (rs != null) try { rs.closeRecordStore(); } catch (Throwable ignored) { }
+            if (rs.getNumRecords() > 0) {
+                byte[] data = rs.getRecord(1);
+                result = new String(data, "UTF-8");
+            }
+        } catch (Throwable error) {
+            result = "Tidak dapat membaca log: " + error.toString();
         }
-        return "Belum ada log.";
+        closeRecordStoreQuietly(rs);
+        return result;
     }
 
     // Prefix URL resize disimpan permanen di RecordStore.
     String getResizePrefix() {
         RecordStore rs = null;
+        String result = "";
         try {
             rs = RecordStore.openRecordStore("ShinigamiSettings", true);
             if (rs.getNumRecords() > 0) {
-                byte[] b = rs.getRecord(1);
-                return new String(b, "UTF-8");
+                byte[] data = rs.getRecord(1);
+                result = new String(data, "UTF-8");
             }
-        } catch (Exception e) {
-        } finally {
-            if (rs != null) {
-                try { rs.closeRecordStore(); } catch (Exception e) { }
+        } catch (Exception ignored) {
+            // Gunakan prefix kosong jika pengaturan belum tersedia atau gagal dibaca.
+        }
+        closeRecordStoreQuietly(rs);
+        return result;
+    }
+
+    // Pisahkan penanganan exception penutupan agar tidak memakai ulang slot lokal
+    // yang menyimpan String hasil kedua method di atas.
+    static void closeRecordStoreQuietly(RecordStore rs) {
+        if (rs != null) {
+            try {
+                rs.closeRecordStore();
+            } catch (Throwable ignored) {
             }
         }
-        return "";
     }
 
     void saveResizePrefix(String value) {
