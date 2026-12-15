@@ -33,13 +33,18 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
     static final int K_CHAPTERS = 2;
     static final int K_PAGES = 3;
 
+    // Catat pemuatan kelas sebelum inisialisasi field instance dimulai.
+    static {
+        log("CLASS_INIT entered");
+    }
+
     Display display;
-    Command cmdBack = new Command("Kembali", Command.BACK, 1);
-    Command cmdNext = new Command("Berikutnya", Command.SCREEN, 2);
-    Command cmdPrev = new Command("Sebelumnya", Command.SCREEN, 3);
-    Command cmdOk = new Command("OK", Command.OK, 1);
-    Command cmdExit = new Command("Keluar", Command.EXIT, 1);
-    Command cmdExportLog = new Command("Ekspor ke /3ds", Command.SCREEN, 2);
+    Command cmdBack;
+    Command cmdNext;
+    Command cmdPrev;
+    Command cmdOk;
+    Command cmdExit;
+    Command cmdExportLog;
 
     List home;
     List mangaList;
@@ -49,18 +54,48 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
     TextBox logBox;
     Reader reader;
 
-    String listMode = "popularity";
-    String listQuery = "";
-    int listPage = 1;
-    boolean listNext = false;
-    Vector mangaIds = new Vector();
-    Vector mangaTitles = new Vector();
+    String listMode;
+    String listQuery;
+    int listPage;
+    boolean listNext;
+    Vector mangaIds;
+    Vector mangaTitles;
 
-    String curTitle = "";
-    Vector chIds = new Vector();
-    Vector chNames = new Vector();
+    String curTitle;
+    Vector chIds;
+    Vector chNames;
 
-    int jobGen = 0;
+    int jobGen;
+
+    public ShinigamiMIDlet() {
+        log("CTOR entered");
+        try {
+            log("CTOR initialize commands");
+            cmdBack = new Command("Kembali", Command.BACK, 1);
+            cmdNext = new Command("Berikutnya", Command.SCREEN, 2);
+            cmdPrev = new Command("Sebelumnya", Command.SCREEN, 3);
+            cmdOk = new Command("OK", Command.OK, 1);
+            cmdExit = new Command("Keluar", Command.EXIT, 1);
+            cmdExportLog = new Command("Ekspor ke /3ds", Command.SCREEN, 2);
+
+            log("CTOR initialize state");
+            listMode = "popularity";
+            listQuery = "";
+            listPage = 1;
+            listNext = false;
+            mangaIds = new Vector();
+            mangaTitles = new Vector();
+            curTitle = "";
+            chIds = new Vector();
+            chNames = new Vector();
+            jobGen = 0;
+            log("CTOR complete");
+        } catch (Throwable e) {
+            logException("CTOR CRASH", e);
+            if (e instanceof Error) throw (Error) e;
+            throw new RuntimeException(e.toString());
+        }
+    }
 
     public void startApp() {
         log("START startApp");
@@ -621,7 +656,7 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
     // ---------------------------------------------------------- helpers
 
     // Crash/startup log disimpan di RMS agar tetap ada setelah MIDlet crash.
-    void log(String message) {
+    static void log(String message) {
         RecordStore rs = null;
         try {
             rs = RecordStore.openRecordStore("ShinigamiLog", true);
@@ -643,7 +678,7 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
         }
     }
 
-    void writeLogFile(String line) {
+    static void writeLogFile(String line) {
         FileConnection dir = null;
         FileConnection file = null;
         OutputStream out = null;
