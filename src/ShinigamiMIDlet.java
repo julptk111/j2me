@@ -618,16 +618,46 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
                 this.page = page;
             }
 
+            Image scaleToWidth(Image source, int targetWidth) {
+                int sourceWidth = source.getWidth();
+                int sourceHeight = source.getHeight();
+                if (targetWidth <= 0 || sourceWidth <= targetWidth) {
+                    return source;
+                }
+
+                int targetHeight = (int) (((long) sourceHeight * targetWidth) / sourceWidth);
+                if (targetHeight < 1) targetHeight = 1;
+
+                int[] sourceRow = new int[sourceWidth];
+                int[] targetPixels = new int[targetWidth * targetHeight];
+                int loadedY = -1;
+                for (int y = 0; y < targetHeight; y++) {
+                    int sourceY = (int) (((long) y * sourceHeight) / targetHeight);
+                    if (sourceY != loadedY) {
+                        source.getRGB(sourceRow, 0, sourceWidth, 0, sourceY, sourceWidth, 1);
+                        loadedY = sourceY;
+                    }
+                    int rowOffset = y * targetWidth;
+                    for (int x = 0; x < targetWidth; x++) {
+                        int sourceX = (int) (((long) x * sourceWidth) / targetWidth);
+                        targetPixels[rowOffset + x] = sourceRow[sourceX];
+                    }
+                }
+                return Image.createRGBImage(targetPixels, targetWidth, targetHeight, true);
+            }
+
             public void run() {
                 try {
                     byte[] b = fetch(resizeImageUrl(url));
                     Image image = Image.createImage(b, 0, b.length);
                     b = null;
+                    Image displayImage = scaleToWidth(image, w);
+                    image = null;
                     if (g == gen) {
                         int oldHeight = totalHeight;
-                        pageImages.addElement(image);
-                        pageHeights.addElement(new Integer(image.getHeight()));
-                        totalHeight += image.getHeight();
+                        pageImages.addElement(displayImage);
+                        pageHeights.addElement(new Integer(displayImage.getHeight()));
+                        totalHeight += displayImage.getHeight();
                         loading = false;
                         if (manualJump) {
                             scrollY = oldHeight;
