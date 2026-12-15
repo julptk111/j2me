@@ -634,10 +634,14 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
     }
 
     void logException(String label, Throwable e) {
+        // CLDC/MIDP tidak menyediakan StackTraceElement/getStackTrace().
+        // Simpan jenis exception dan pesan agar tetap kompatibel dengan Java ME.
         String detail = label + ": " + e.toString();
+        String message = e.getMessage();
+        if (message != null && message.length() > 0 && !message.equals(e.toString())) {
+            detail = detail + " | " + message;
+        }
         log(detail);
-        StackTraceElement[] trace = e.getStackTrace();
-        for (int i = 0; i < trace.length && i < 12; i++) log("  at " + trace[i].toString());
     }
 
     String getLogText() {
