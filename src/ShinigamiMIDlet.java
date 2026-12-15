@@ -635,9 +635,33 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
             byte[] data = all.getBytes("UTF-8");
             if (rs.getNumRecords() > 0) rs.setRecord(1, data, 0, data.length);
             else rs.addRecord(data, 0, data.length);
+            // Mirror each startup event to shared storage immediately, not via the UI.
+            writeLogFile(line);
         } catch (Throwable ignored) {
         } finally {
             if (rs != null) try { rs.closeRecordStore(); } catch (Throwable ignored) { }
+        }
+    }
+
+    void writeLogFile(String line) {
+        FileConnection dir = null;
+        FileConnection file = null;
+        OutputStream out = null;
+        try {
+            dir = (FileConnection) Connector.open("file:///storage/emulated/0/3ds/", Connector.READ_WRITE);
+            if (!dir.exists()) dir.mkdir();
+            file = (FileConnection) Connector.open(
+                "file:///storage/emulated/0/3ds/shinigami-crash.log", Connector.READ_WRITE);
+            if (!file.exists()) file.create();
+            out = file.openOutputStream(file.fileSize());
+            out.write(line.getBytes("UTF-8"));
+            out.flush();
+        } catch (Throwable ignored) {
+            // RMS remains the fallback if Android/J2ME denies shared-storage access.
+        } finally {
+            if (out != null) try { out.close(); } catch (Throwable ignored) { }
+            if (file != null) try { file.close(); } catch (Throwable ignored) { }
+            if (dir != null) try { dir.close(); } catch (Throwable ignored) { }
         }
     }
 
