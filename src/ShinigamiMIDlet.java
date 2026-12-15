@@ -1,9 +1,11 @@
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.Vector;
 import javax.microedition.io.Connector;
 import javax.microedition.io.HttpConnection;
+import javax.microedition.io.file.FileConnection;
 import javax.microedition.lcdui.Alert;
 import javax.microedition.lcdui.AlertType;
 import javax.microedition.lcdui.Canvas;
@@ -37,6 +39,7 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
     Command cmdPrev = new Command("Sebelumnya", Command.SCREEN, 3);
     Command cmdOk = new Command("OK", Command.OK, 1);
     Command cmdExit = new Command("Keluar", Command.EXIT, 1);
+    Command cmdExportLog = new Command("Ekspor ke /3ds", Command.SCREEN, 2);
 
     List home;
     List mangaList;
@@ -113,6 +116,7 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
             int i = home.getSelectedIndex();
             if (i == 4) {
                 logBox = new TextBox("Shinigami startup log", getLogText(), 4000, TextField.ANY);
+                logBox.addCommand(cmdExportLog);
                 logBox.addCommand(cmdBack);
                 logBox.setCommandListener(this);
                 display.setCurrent(logBox);
@@ -132,7 +136,11 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
                 startList(i == 0 ? "popularity" : "latest", "", 1, home);
             }
         } else if (d == logBox) {
-            display.setCurrent(home);
+            if (c == cmdExportLog) {
+                exportLog();
+            } else {
+                display.setCurrent(home);
+            }
         } else if (d == resizeBox) {
             if (c == cmdOk) {
                 saveResizePrefix(resizeBox.getString().trim());
@@ -642,6 +650,36 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
             detail = detail + " | " + message;
         }
         log(detail);
+    }
+
+    void exportLog() {
+        FileConnection dir = null;
+        FileConnection file = null;
+        OutputStream out = null;
+        try {
+            dir = (FileConnection) Connector.open("file:///storage/emulated/0/3ds/", Connector.READ_WRITE);
+            if (!dir.exists()) dir.mkdir();
+            file = (FileConnection) Connector.open(
+                "file:///storage/emulated/0/3ds/shinigami-crash.log", Connector.READ_WRITE);
+            if (!file.exists()) file.create();
+            out = file.openOutputStream();
+            byte[] data = getLogText().getBytes("UTF-8");
+            out.write(data);
+            out.flush();
+            Alert a = new Alert("Log diekspor", "Tersimpan: /storage/emulated/0/3ds/shinigami-crash.log",
+                null, AlertType.INFO);
+            a.setTimeout(Alert.FOREVER);
+            display.setCurrent(a, logBox);
+        } catch (Throwable e) {
+            logException("LOG EXPORT FAILED", e);
+            Alert a = new Alert("Gagal ekspor log", e.toString(), null, AlertType.ERROR);
+            a.setTimeout(Alert.FOREVER);
+            display.setCurrent(a, logBox);
+        } finally {
+            if (out != null) try { out.close(); } catch (Throwable ignored) { }
+            if (file != null) try { file.close(); } catch (Throwable ignored) { }
+            if (dir != null) try { dir.close(); } catch (Throwable ignored) { }
+        }
     }
 
     String getLogText() {
