@@ -43,6 +43,7 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
     List chapterList;
     TextBox searchBox;
     TextBox resizeBox;
+    TextBox logBox;
     Reader reader;
 
     String listMode = "popularity";
@@ -59,16 +60,38 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
     int jobGen = 0;
 
     public void startApp() {
-        if (display == null) {
-            display = Display.getDisplay(this);
-            home = new List("Shinigami", List.IMPLICIT);
-            home.append("Populer", null);
-            home.append("Terbaru", null);
-            home.append("Cari", null);
-            home.append("Pengaturan", null);
-            home.addCommand(cmdExit);
-            home.setCommandListener(this);
-            display.setCurrent(home);
+        log("START startApp");
+        try {
+            if (display == null) {
+                log("INIT get display");
+                display = Display.getDisplay(this);
+                log("INIT create home list");
+                home = new List("Shinigami", List.IMPLICIT);
+                home.append("Populer", null);
+                home.append("Terbaru", null);
+                home.append("Cari", null);
+                home.append("Pengaturan", null);
+                home.append("Lihat log", null);
+                home.addCommand(cmdExit);
+                home.setCommandListener(this);
+                log("INIT set current home");
+                display.setCurrent(home);
+                log("START home displayed");
+            } else {
+                log("START display already initialized");
+                display.setCurrent(home);
+            }
+        } catch (Throwable e) {
+            logException("STARTUP CRASH", e);
+            try {
+                if (display != null) {
+                    Alert a = new Alert("Startup error", getLogText(), null, AlertType.ERROR);
+                    a.setTimeout(Alert.FOREVER);
+                    display.setCurrent(a);
+                }
+            } catch (Throwable ignored) {
+                logException("ERROR DISPLAY FAILED", ignored);
+            }
         }
     }
 
@@ -88,7 +111,12 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
         }
         if (d == home) {
             int i = home.getSelectedIndex();
-            if (i == 3) {
+            if (i == 4) {
+                logBox = new TextBox("Shinigami startup log", getLogText(), 4000, TextField.ANY);
+                logBox.addCommand(cmdBack);
+                logBox.setCommandListener(this);
+                display.setCurrent(logBox);
+            } else if (i == 3) {
                 resizeBox = new TextBox("URL layanan resize", getResizePrefix(), 255, TextField.URL);
                 resizeBox.addCommand(cmdOk);
                 resizeBox.addCommand(cmdBack);
@@ -103,6 +131,8 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
             } else {
                 startList(i == 0 ? "popularity" : "latest", "", 1, home);
             }
+        } else if (d == logBox) {
+            display.setCurrent(home);
         } else if (d == resizeBox) {
             if (c == cmdOk) {
                 saveResizePrefix(resizeBox.getString().trim());
@@ -211,6 +241,7 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
         }
 
         public void run() {
+            log("JOB start kind=" + kind);
             try {
                 if (kind == K_LIST) {
                     doList();
@@ -220,6 +251,7 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
                     doPages();
                 }
             } catch (Throwable e) {
+                logException("JOB crash", e);
                 if (gen == jobGen) {
                     String m = e.getMessage();
                     showError(m == null ? e.toString() : m, back);
@@ -579,6 +611,47 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
     }
 
     // ---------------------------------------------------------- helpers
+
+    // Crash/startup log disimpan di RMS agar tetap ada setelah MIDlet crash.
+    void log(String message) {
+        RecordStore rs = null;
+        try {
+            rs = RecordStore.openRecordStore("ShinigamiLog", true);
+            String old = "";
+            if (rs.getNumRecords() > 0) {
+                old = new String(rs.getRecord(1), "UTF-8");
+            }
+            String line = System.currentTimeMillis() + " " + message + "\n";
+            String all = old + line;
+            if (all.length() > 3800) all = all.substring(all.length() - 3800);
+            byte[] data = all.getBytes("UTF-8");
+            if (rs.getNumRecords() > 0) rs.setRecord(1, data, 0, data.length);
+            else rs.addRecord(data, 0, data.length);
+        } catch (Throwable ignored) {
+        } finally {
+            if (rs != null) try { rs.closeRecordStore(); } catch (Throwable ignored) { }
+        }
+    }
+
+    void logException(String label, Throwable e) {
+        String detail = label + ": " + e.toString();
+        log(detail);
+        StackTraceElement[] trace = e.getStackTrace();
+        for (int i = 0; i < trace.length && i < 12; i++) log("  at " + trace[i].toString());
+    }
+
+    String getLogText() {
+        RecordStore rs = null;
+        try {
+            rs = RecordStore.openRecordStore("ShinigamiLog", true);
+            if (rs.getNumRecords() > 0) return new String(rs.getRecord(1), "UTF-8");
+        } catch (Throwable e) {
+            return "Tidak dapat membaca log: " + e.toString();
+        } finally {
+            if (rs != null) try { rs.closeRecordStore(); } catch (Throwable ignored) { }
+        }
+        return "Belum ada log.";
+    }
 
     // Prefix URL resize disimpan permanen di RecordStore.
     String getResizePrefix() {
