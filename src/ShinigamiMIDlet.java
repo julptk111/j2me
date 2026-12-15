@@ -19,6 +19,8 @@ import javax.microedition.lcdui.List;
 import javax.microedition.lcdui.TextBox;
 import javax.microedition.lcdui.TextField;
 import javax.microedition.midlet.MIDlet;
+import javax.microedition.rms.RecordStore;
+import javax.microedition.rms.RecordStoreException;
 
 public class ShinigamiMIDlet extends MIDlet implements CommandListener {
 
@@ -40,6 +42,7 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
     List mangaList;
     List chapterList;
     TextBox searchBox;
+    TextBox resizeBox;
     Reader reader;
 
     String listMode = "popularity";
@@ -62,6 +65,7 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
             home.append("Populer", null);
             home.append("Terbaru", null);
             home.append("Cari", null);
+            home.append("Pengaturan", null);
             home.addCommand(cmdExit);
             home.setCommandListener(this);
             display.setCurrent(home);
@@ -84,7 +88,13 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
         }
         if (d == home) {
             int i = home.getSelectedIndex();
-            if (i == 2) {
+            if (i == 3) {
+                resizeBox = new TextBox("URL layanan resize", getResizePrefix(), 255, TextField.URL);
+                resizeBox.addCommand(cmdOk);
+                resizeBox.addCommand(cmdBack);
+                resizeBox.setCommandListener(this);
+                display.setCurrent(resizeBox);
+            } else if (i == 2) {
                 searchBox = new TextBox("Cari komik", "", 60, TextField.ANY);
                 searchBox.addCommand(cmdOk);
                 searchBox.addCommand(cmdBack);
@@ -92,6 +102,13 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
                 display.setCurrent(searchBox);
             } else {
                 startList(i == 0 ? "popularity" : "latest", "", 1, home);
+            }
+        } else if (d == resizeBox) {
+            if (c == cmdOk) {
+                saveResizePrefix(resizeBox.getString().trim());
+                display.setCurrent(home);
+            } else {
+                display.setCurrent(home);
             }
         } else if (d == searchBox) {
             if (c == cmdOk) {
@@ -484,11 +501,9 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
 
             public void run() {
                 try {
-                    byte[] b = fetch(url);
-                    Image src = Image.createImage(b, 0, b.length);
+                    byte[] b = fetch(resizeImageUrl(url));
+                    Image f = Image.createImage(b, 0, b.length);
                     b = null;
-                    Image f = fit(src, w);
-                    src = null;
                     if (g == gen) {
                         img = f;
                         off = bottom ? maxOff() : 0;
@@ -507,74 +522,49 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
 
     // ---------------------------------------------------------- helpers
 
-    // Perkecil gambar ke lebar W dengan rata-rata piksel (box filter).
-    // Diproses per baris supaya memori kecil.
-    static Image fit(Image src, int W) {
-        int w = src.getWidth();
-        int h = src.getHeight();
-        if (w <= W) {
-            return src;
+    // Prefix URL resize disimpan permanen di RecordStore.
+    String getResizePrefix() {
+        RecordStore rs = null;
+        try {
+            rs = RecordStore.openRecordStore("ShinigamiSettings", true);
+            if (rs.getNumRecords() > 0) {
+                byte[] b = rs.getRecord(1);
+                return new String(b, "UTF-8");
+            }
+        } catch (Exception e) {
+        } finally {
+            if (rs != null) {
+                try { rs.closeRecordStore(); } catch (Exception e) { }
+            }
         }
-        int nh = h * W / w;
-        if (nh < 1) {
-            nh = 1;
+        return "";
+    }
+
+    void saveResizePrefix(String value) {
+        RecordStore rs = null;
+        try {
+            rs = RecordStore.openRecordStore("ShinigamiSettings", true);
+            byte[] b = value.getBytes("UTF-8");
+            if (rs.getNumRecords() > 0) {
+                rs.setRecord(1, b, 0, b.length);
+            } else {
+                rs.addRecord(b, 0, b.length);
+            }
+        } catch (Exception e) {
+            showError("Gagal menyimpan pengaturan: " + e.toString(), home);
+        } finally {
+            if (rs != null) {
+                try { rs.closeRecordStore(); } catch (Exception e) { }
+            }
         }
-        Image dst = Image.createImage(W, nh);
-        Graphics g = dst.getGraphics();
-        int[] row = new int[w];
-        int[] sr = new int[W];
-        int[] sg = new int[W];
-        int[] sb = new int[W];
-        int[] out = new int[W];
-        for (int y = 0; y < nh; y++) {
-            int y0 = y * h / nh;
-            int y1 = (y + 1) * h / nh;
-            if (y1 <= y0) {
-                y1 = y0 + 1;
-            }
-            if (y1 > h) {
-                y1 = h;
-            }
-            for (int x = 0; x < W; x++) {
-                sr[x] = 0;
-                sg[x] = 0;
-                sb[x] = 0;
-            }
-            for (int sy = y0; sy < y1; sy++) {
-                src.getRGB(row, 0, w, 0, sy, w, 1);
-                for (int x = 0; x < W; x++) {
-                    int x0 = x * w / W;
-                    int x1 = (x + 1) * w / W;
-                    if (x1 <= x0) {
-                        x1 = x0 + 1;
-                    }
-                    if (x1 > w) {
-                        x1 = w;
-                    }
-                    for (int sx = x0; sx < x1; sx++) {
-                        int p = row[sx];
-                        sr[x] += (p >> 16) & 255;
-                        sg[x] += (p >> 8) & 255;
-                        sb[x] += p & 255;
-                    }
-                }
-            }
-            int cy = y1 - y0;
-            for (int x = 0; x < W; x++) {
-                int x0 = x * w / W;
-                int x1 = (x + 1) * w / W;
-                if (x1 <= x0) {
-                    x1 = x0 + 1;
-                }
-                if (x1 > w) {
-                    x1 = w;
-                }
-                int cnt = (x1 - x0) * cy;
-                out[x] = 0xFF000000 | ((sr[x] / cnt) << 16) | ((sg[x] / cnt) << 8) | (sb[x] / cnt);
-            }
-            g.drawRGB(out, 0, W, 0, y, W, 1, false);
+    }
+
+    String resizeImageUrl(String original) {
+        String prefix = getResizePrefix();
+        if (prefix.length() == 0) {
+            return original;
         }
-        return dst;
+        return prefix + enc(original);
     }
 
     static byte[] fetch(String url) throws IOException {
