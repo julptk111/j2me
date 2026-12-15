@@ -19,9 +19,9 @@ jobs:
         run: git clone --depth=1 https://github.com/mrlima4095/j2me-sdk /tmp/sdk
 
       - name: Build
-        run: java -jar /tmp/sdk/sdkwork/sdkcli.jar "$GITHUB_WORKSPACE" HelloApp.jar HelloApp.jad UTF-8 true
+        run: java -jar /tmp/sdk/sdkwork/sdkcli.jar "$GITHUB_WORKSPACE" Shinigami.jar Shinigami.jad UTF-8 true
 
       - uses: actions/upload-artifact@v4
         with:
-          name: HelloApp
+          name: Shinigami
           path: dist/
