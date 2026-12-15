@@ -340,12 +340,15 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
 
     class Reader extends Canvas {
         Vector urls;
+        Vector pageImages = new Vector();
+        Vector pageHeights = new Vector();
         int idx = 0;
-        Image img = null;
-        int off = 0;
+        int scrollY = 0;
+        int totalHeight = 0;
         String msg = "";
         int gen = 0;
-        int downX = 0;
+        boolean loading = false;
+        boolean manualJump = false;
         int downY = 0;
         int lastY = 0;
         boolean moved = false;
@@ -356,13 +359,19 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
 
         void stop() {
             gen++;
-            img = null;
+            loading = false;
+            pageImages.removeAllElements();
+            pageHeights.removeAllElements();
+            totalHeight = 0;
         }
 
         void next() {
-            if (idx + 1 < urls.size()) {
-                load(idx + 1, false);
-            } else {
+            if (loading) return;
+            int nextIndex = pageImages.size();
+            if (nextIndex < urls.size()) {
+                manualJump = true;
+                loadNext();
+            } else if (nextIndex == urls.size()) {
                 Alert a = new Alert("Selesai", "Akhir chapter", null, AlertType.INFO);
                 a.setTimeout(2000);
                 display.setCurrent(a, this);
@@ -370,39 +379,73 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
         }
 
         void prev() {
-            if (idx > 0) {
-                load(idx - 1, true);
+            if (pageImages.size() < 2) return;
+            int top = 0;
+            int target = idx - 1;
+            if (target < 0) target = 0;
+            for (int i = 0; i < target; i++) {
+                top += ((Integer) pageHeights.elementAt(i)).intValue();
             }
+            scrollY = top;
+            idx = target;
+            repaint();
         }
 
         void load(int i, boolean bottom) {
-            idx = i;
             gen++;
-            img = null;
-            off = 0;
-            msg = "Memuat " + (i + 1) + "/" + urls.size();
-            repaint();
-            new Thread(new PageLoader(gen, (String) urls.elementAt(i), getWidth(), bottom)).start();
+            pageImages.removeAllElements();
+            pageHeights.removeAllElements();
+            totalHeight = 0;
+            scrollY = 0;
+            idx = 0;
+            loading = false;
+            manualJump = false;
+            loadNext();
         }
 
-        int maxOff() {
-            if (img == null) {
-                return 0;
+        void loadNext() {
+            int i = pageImages.size();
+            if (loading || i >= urls.size()) return;
+            loading = true;
+            final int g = ++gen;
+            msg = "Memuat " + (i + 1) + "/" + urls.size();
+            repaint();
+            new Thread(new PageLoader(g, (String) urls.elementAt(i), getWidth(), i)).start();
+        }
+
+        int pageTop(int page) {
+            int top = 0;
+            for (int i = 0; i < page && i < pageHeights.size(); i++) {
+                top += ((Integer) pageHeights.elementAt(i)).intValue();
             }
-            int m = img.getHeight() - getHeight();
-            return m < 0 ? 0 : m;
+            return top;
+        }
+
+        void updateIndex() {
+            int top = 0;
+            for (int i = 0; i < pageHeights.size(); i++) {
+                int h = ((Integer) pageHeights.elementAt(i)).intValue();
+                if (scrollY < top + h) {
+                    idx = i;
+                    return;
+                }
+                top += h;
+            }
+            if (pageImages.size() > 0) idx = pageImages.size() - 1;
         }
 
         void scroll(int dy) {
-            int o = off + dy;
-            if (o < 0) {
-                o = 0;
-            }
-            if (o > maxOff()) {
-                o = maxOff();
-            }
-            off = o;
+            int max = totalHeight - getHeight();
+            if (max < 0) max = 0;
+            scrollY += dy;
+            if (scrollY < 0) scrollY = 0;
+            if (scrollY > max) scrollY = max;
+            updateIndex();
             repaint();
+            if (!loading && pageImages.size() < urls.size()
+                    && scrollY + getHeight() >= totalHeight - 3) {
+                loadNext();
+            }
         }
 
         protected void paint(Graphics g) {
@@ -410,39 +453,45 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
             int h = getHeight();
             g.setColor(0x000000);
             g.fillRect(0, 0, w, h);
-            if (img != null) {
-                g.drawImage(img, (w - img.getWidth()) / 2, -off, Graphics.TOP | Graphics.LEFT);
-            } else {
+            if (pageImages.size() == 0) {
                 g.setColor(0xFFFFFF);
                 g.setFont(Font.getDefaultFont());
                 g.drawString(msg, w / 2, h / 2, Graphics.HCENTER | Graphics.TOP);
+            } else {
+                int top = 0;
+                for (int i = 0; i < pageImages.size(); i++) {
+                    Image image = (Image) pageImages.elementAt(i);
+                    int y = top - scrollY;
+                    if (y < h && y + image.getHeight() > 0) {
+                        g.drawImage(image, (w - image.getWidth()) / 2, y,
+                                Graphics.TOP | Graphics.LEFT);
+                    }
+                    top += ((Integer) pageHeights.elementAt(i)).intValue();
+                }
+                if (loading && scrollY + h >= totalHeight - 3) {
+                    g.setColor(0xFFFFFF);
+                    g.drawString(msg, w / 2, h - Font.getDefaultFont().getHeight(),
+                            Graphics.HCENTER | Graphics.TOP);
+                }
             }
-            String s = (idx + 1) + "/" + urls.size();
+            String p = (idx + 1) + "/" + urls.size();
             Font f = Font.getDefaultFont();
             g.setFont(f);
-            int sw = f.stringWidth(s) + 6;
+            int sw = f.stringWidth(p) + 6;
             int sh = f.getHeight() + 2;
             g.setColor(0x000000);
             g.fillRect(w - sw, h - sh, sw, sh);
             g.setColor(0xFFFFFF);
-            g.drawString(s, w - 3, h - sh + 1, Graphics.TOP | Graphics.RIGHT);
+            g.drawString(p, w - 3, h - sh + 1, Graphics.TOP | Graphics.RIGHT);
         }
 
         protected void keyPressed(int k) {
             int a = getGameAction(k);
             int step = getHeight() / 3;
             if (a == Canvas.DOWN) {
-                if (img != null && off >= maxOff()) {
-                    next();
-                } else {
-                    scroll(step);
-                }
+                scroll(step);
             } else if (a == Canvas.UP) {
-                if (img != null && off <= 0) {
-                    prev();
-                } else {
-                    scroll(-step);
-                }
+                scroll(-step);
             } else if (a == Canvas.RIGHT || a == Canvas.FIRE) {
                 next();
             } else if (a == Canvas.LEFT) {
@@ -460,24 +509,19 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
         }
 
         protected void pointerPressed(int x, int y) {
-            downX = x;
             downY = y;
             lastY = y;
             moved = false;
         }
 
         protected void pointerDragged(int x, int y) {
-            if (Math.abs(y - downY) > 8) {
-                moved = true;
-            }
+            if (Math.abs(y - downY) > 8) moved = true;
             scroll(lastY - y);
             lastY = y;
         }
 
         protected void pointerReleased(int x, int y) {
-            if (moved) {
-                return;
-            }
+            if (moved) return;
             int w = getWidth();
             if (x < w / 3) {
                 prev();
@@ -490,27 +534,41 @@ public class ShinigamiMIDlet extends MIDlet implements CommandListener {
             int g;
             String url;
             int w;
-            boolean bottom;
+            int page;
 
-            PageLoader(int g, String url, int w, boolean bottom) {
+            PageLoader(int g, String url, int w, int page) {
                 this.g = g;
                 this.url = url;
                 this.w = w;
-                this.bottom = bottom;
+                this.page = page;
             }
 
             public void run() {
                 try {
                     byte[] b = fetch(resizeImageUrl(url));
-                    Image f = Image.createImage(b, 0, b.length);
+                    Image image = Image.createImage(b, 0, b.length);
                     b = null;
                     if (g == gen) {
-                        img = f;
-                        off = bottom ? maxOff() : 0;
+                        int oldHeight = totalHeight;
+                        pageImages.addElement(image);
+                        pageHeights.addElement(new Integer(image.getHeight()));
+                        totalHeight += image.getHeight();
+                        loading = false;
+                        if (manualJump) {
+                            scrollY = oldHeight;
+                            manualJump = false;
+                        }
+                        updateIndex();
+                        msg = "";
                         repaint();
+                        if (scrollY + getHeight() >= totalHeight - 3
+                                && pageImages.size() < urls.size()) {
+                            // Halaman berikutnya hanya diminta setelah pengguna mencapai ujung.
+                        }
                     }
                 } catch (Throwable e) {
                     if (g == gen) {
+                        loading = false;
                         String m = e.getMessage();
                         msg = "Gagal: " + (m == null ? e.toString() : m);
                         repaint();
